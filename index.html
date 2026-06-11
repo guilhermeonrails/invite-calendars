@@ -64,6 +64,7 @@
   ol.steps a { color:#7dd3fc; }
 
   .dlbtn { background:var(--accent2); color:#fff; display:inline-flex; align-items:center; gap:8px; margin:4px 0 8px; }
+  .viewbtn { background:#475569; color:#fff; display:inline-flex; align-items:center; gap:8px; margin:4px 0 8px 8px; }
 
   .outblock { margin:18px 0; }
   .outblock h3 { margin:0 0 8px; font-size:1rem; }
@@ -134,6 +135,8 @@
       <h2 class="section-title">1️⃣ Baixe o arquivo</h2>
       <p class="hint">Este é o calendário com todas as datas que você escolheu.</p>
       <button class="btn dlbtn" id="downloadIcs" type="button">⬇️ Baixar aulas.ics</button>
+      <button class="btn viewbtn" id="viewIcs" type="button">👁️ Ver .ics</button>
+      <p class="hint">O <b>Ver .ics</b> abre o arquivo publicado no GitHub numa nova aba (funciona depois de subir o arquivo no passo abaixo).</p>
 
       <h2 class="section-title">2️⃣ Publique no GitHub (passo a passo)</h2>
       <p class="hint">Isso deixa o <code>.ics</code> num endereço público que o Google e o Teams conseguem ler.</p>
@@ -154,12 +157,9 @@
       <h2 class="section-title">3️⃣ Copie os links</h2>
 
       <div class="outblock">
-        <h3>🟦 Link da Agenda no Google</h3>
-        <div class="linkbox">
-          <span class="url" id="googleUrl"></span>
-          <button class="copybtn g" data-target="googleUrl">Copiar</button>
-        </div>
-        <a class="openlink" id="googleOpen" target="_blank" rel="noopener">Abrir no Google Agenda ↗</a>
+        <h3>🟦 Google Agenda — evento recorrente</h3>
+        <p class="hint">Um link só. Abre o evento já preenchido no Google, <b>repetindo</b> nos dias da semana das datas que você escolheu. A pessoa clica em <b>Salvar</b> e a série entra direto na agenda dela (editável). Use datas com padrão semanal (ex.: terças e quintas).</p>
+        <div id="googleLinks"></div>
       </div>
 
       <div class="outblock">
@@ -283,13 +283,51 @@
 
   function montarLinks() {
     const titulo = $("titulo").value.trim() || "Evento";
+    const teams  = $("teamsLink").value.trim();
+    const msg    = $("mensagem").value.trim();
+    const inicio = $("inicio").value || "19:00";
+    const fim    = $("fim").value || "22:00";
+    const offset = $("offset").value;
+    const descTexto = teams ? `${msg}\n\nClique neste link e entre na aula: ${teams}` : msg;
+
+    // ===== GOOGLE: UM evento recorrente (RRULE) para todas as datas =====
+    // Cai na AGENDA PRINCIPAL da pessoa (editável). datas já vem ordenada (renderDatas).
+    const cont = $("googleLinks");
+    cont.innerHTML = "";
+    const dayCodes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+    const weekday = ds => new Date(ds + "T12:00:00").getDay();
+    // Fuso IANA a partir do offset escolhido (foco Brasil); cai em Sao_Paulo por padrão.
+    const tzMap = { "-02:00": "America/Noronha", "-03:00": "America/Sao_Paulo", "-04:00": "America/Manaus", "-05:00": "America/Rio_Branco", "+00:00": "UTC" };
+    const ctz = tzMap[offset] || "America/Sao_Paulo";
+    // Horário local de início/fim (sem conversão); fim no dia seguinte se virar a noite.
+    const localStamp = (ds, t) => ds.replace(/-/g, "") + "T" + t.replace(":", "") + "00";
+    let fimData = datas[0];
+    if (fim <= inicio) { const nd = new Date(datas[0] + "T00:00:00"); nd.setDate(nd.getDate() + 1); fimData = nd.toISOString().slice(0, 10); }
+    const byday = [...new Set(datas.map(weekday))].sort((a, b) => a - b).map(i => dayCodes[i]);
+    const params = new URLSearchParams({
+      text: titulo,
+      dates: `${localStamp(datas[0], inicio)}/${localStamp(fimData, fim)}`,
+      ctz,
+      details: descTexto
+    });
+    if (teams) params.set("location", "Microsoft Teams — " + teams);
+    if (datas.length > 1) params.set("recur", `RRULE:FREQ=WEEKLY;BYDAY=${byday.join(",")};COUNT=${datas.length}`);
+    const gLink = "https://calendar.google.com/calendar/u/0/r/eventedit?" + params.toString();
+
+    const box = document.createElement("div"); box.className = "linkbox";
+    const span = document.createElement("span"); span.className = "url"; span.textContent = gLink;
+    const btn = document.createElement("button"); btn.className = "copybtn g"; btn.textContent = "Copiar";
+    btn.onclick = () => copy(gLink, btn);
+    box.appendChild(span); box.appendChild(btn);
+    const open = document.createElement("a");
+    open.className = "openlink"; open.href = gLink; open.target = "_blank"; open.rel = "noopener";
+    open.textContent = "Abrir no Google Agenda ↗";
+    cont.appendChild(box); cont.appendChild(open);
+
+    // ===== TEAMS/OUTLOOK: mantém assinatura por URL (inalterado) =====
     const url = pagesUrl();
-    // O Google só assina por URL de forma confiável com o esquema webcal://
-    const webcalUrl = url.replace(/^https?:\/\//, "webcal://");
-    const gLink = "https://calendar.google.com/calendar/u/0/r?cid=" + encodeURIComponent(webcalUrl);
     const tLink = "https://outlook.office.com/calendar/0/addfromweb?url=" + encodeURIComponent(url) + "&name=" + encodeURIComponent(titulo);
-    $("googleUrl").textContent = gLink; $("googleOpen").href = gLink;
-    $("teamsUrl").textContent  = tLink; $("teamsOpen").href  = tLink;
+    $("teamsUrl").textContent = tLink; $("teamsOpen").href = tLink;
   }
 
   bindRepoInputs();
@@ -302,6 +340,14 @@
     const a = document.createElement("a"); a.href = url; a.download = "aulas.ics";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // Abre o raw do .ics publicado no GitHub em uma nova aba
+  $("viewIcs").onclick = () => {
+    const user = $("ghUser").value.trim() || "SEU-USUARIO";
+    const repo = $("ghRepo").value.trim() || "aulas-cal";
+    const raw = `https://raw.githubusercontent.com/${user}/${repo}/main/aulas.ics`;
+    window.open(raw, "_blank", "noopener");
   };
   async function copy(text, btn) {
     try { await navigator.clipboard.writeText(text); }
