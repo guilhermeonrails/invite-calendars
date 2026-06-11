@@ -284,7 +284,9 @@
   function montarLinks() {
     const titulo = $("titulo").value.trim() || "Evento";
     const url = pagesUrl();
-    const gLink = "https://calendar.google.com/calendar/u/0/r?cid=" + encodeURIComponent(url);
+    // O Google só assina por URL de forma confiável com o esquema webcal://
+    const webcalUrl = url.replace(/^https?:\/\//, "webcal://");
+    const gLink = "https://calendar.google.com/calendar/u/0/r?cid=" + encodeURIComponent(webcalUrl);
     const tLink = "https://outlook.office.com/calendar/0/addfromweb?url=" + encodeURIComponent(url) + "&name=" + encodeURIComponent(titulo);
     $("googleUrl").textContent = gLink; $("googleOpen").href = gLink;
     $("teamsUrl").textContent  = tLink; $("teamsOpen").href  = tLink;
