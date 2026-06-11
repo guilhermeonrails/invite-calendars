@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gerador de Agenda — Google + Teams</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --accent:#2563eb; --accent2:#16a34a; --teams:#5b5fc7; --text:#e2e8f0; --muted:#94a3b8; --border:#334155; --field:#0f172a; }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; min-height:100vh; display:flex; align-items:flex-start; justify-content:center;
+    background: linear-gradient(135deg,#0f172a,#1e293b); color:var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding:24px;
+  }
+  .card {
+    background:var(--card); border-radius:20px; padding:32px; max-width:580px; width:100%;
+    box-shadow:0 20px 60px rgba(0,0,0,.45); border:1px solid var(--border);
+  }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 20px; font-size:.95rem; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin:16px 0 6px; font-weight:500; }
+  input, textarea, select {
+    width:100%; padding:11px 12px; background:var(--field); color:var(--text);
+    border:1px solid var(--border); border-radius:10px; font-size:.95rem; font-family:inherit;
+  }
+  input:focus, textarea:focus, select:focus { outline:none; border-color:var(--accent); }
+  textarea { resize:vertical; min-height:80px; line-height:1.5; }
+  .row { display:flex; gap:10px; }
+  .row > * { flex:1; }
+  .adddate { display:flex; gap:10px; align-items:flex-end; }
+  .adddate input { flex:1; }
+  .btn {
+    padding:11px 16px; border:none; border-radius:10px; font-size:.95rem; font-weight:600;
+    cursor:pointer; transition:filter .15s, transform .08s; white-space:nowrap;
+  }
+  .btn:active { transform:scale(.98); }
+  .btn:hover { filter:brightness(1.1); }
+  .btn-add { background:var(--accent); color:#fff; }
+  .btn-gen { background:var(--accent2); color:#fff; width:100%; padding:15px; font-size:1.05rem; margin-top:24px; }
+  #dateList { list-style:none; padding:0; margin:12px 0 0; display:flex; flex-direction:column; gap:8px; }
+  #dateList li { background:var(--field); border:1px solid var(--border); border-radius:10px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; font-size:.9rem; }
+  #dateList .rm { background:none; border:none; color:#f87171; cursor:pointer; font-size:1.1rem; line-height:1; }
+  .hint { color:var(--muted); font-size:.78rem; line-height:1.5; margin:6px 0 0; }
+  .hint a { color:#7dd3fc; }
+
+  .section-title { font-size:1.1rem; margin:30px 0 6px; padding-top:22px; border-top:1px solid var(--border); }
+
+  /* Passo a passo */
+  ol.steps { margin:14px 0 0; padding:0; list-style:none; counter-reset:step; }
+  ol.steps li {
+    position:relative; padding:0 0 18px 46px; counter-increment:step; line-height:1.55; font-size:.92rem;
+  }
+  ol.steps li::before {
+    content:counter(step); position:absolute; left:0; top:0; width:30px; height:30px;
+    background:var(--accent); color:#fff; border-radius:50%; display:flex; align-items:center;
+    justify-content:center; font-weight:700; font-size:.9rem;
+  }
+  ol.steps li:not(:last-child)::after {
+    content:""; position:absolute; left:14px; top:32px; bottom:2px; width:2px; background:var(--border);
+  }
+  ol.steps b { color:#fff; }
+  ol.steps code { background:var(--field); border:1px solid var(--border); border-radius:6px; padding:2px 6px; font-size:.85em; }
+  ol.steps a { color:#7dd3fc; }
+
+  .dlbtn { background:var(--accent2); color:#fff; display:inline-flex; align-items:center; gap:8px; margin:4px 0 8px; }
+
+  .outblock { margin:18px 0; }
+  .outblock h3 { margin:0 0 8px; font-size:1rem; }
+  .linkbox { display:flex; align-items:stretch; border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--field); }
+  .linkbox .url { flex:1; padding:13px 14px; font-size:.82rem; color:#cbd5e1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .copybtn { border:none; padding:0 20px; font-weight:600; font-size:.9rem; cursor:pointer; color:#fff; transition:filter .15s; flex:0 0 auto; }
+  .copybtn.g { background:var(--accent); }
+  .copybtn.t { background:var(--teams); }
+  .copybtn:hover { filter:brightness(1.12); }
+  .copybtn.copied { background:var(--accent2) !important; }
+  .openlink { display:inline-block; margin-top:8px; font-size:.82rem; color:#7dd3fc; text-decoration:none; }
+  .openlink:hover { text-decoration:underline; }
+
+  #result { display:none; }
+  #result.show { display:block; }
+  .warn { background:#3b2a10; border:1px solid #92611a; color:#fcd34d; border-radius:10px; padding:10px 12px; font-size:.82rem; line-height:1.5; margin-top:10px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>📅 Gerador de Agenda</h1>
+    <p class="sub">Preencha os dados, baixe o <code>.ics</code>, suba no GitHub e copie os links do Google e do Teams.</p>
+
+    <!-- ===== DADOS DO EVENTO ===== -->
+    <label for="titulo">Título</label>
+    <input id="titulo" type="text" value="Aula Skills and Go" />
+
+    <label for="teamsLink">Link da reunião (Teams) — entra na descrição do evento</label>
+    <input id="teamsLink" type="url" placeholder="https://teams.microsoft.com/meet/..."
+           value="https://teams.microsoft.com/meet/225958527811437?p=Jaqjscdr4TQ8A2gCHu" />
+
+    <label for="mensagem">Mensagem / descrição</label>
+    <textarea id="mensagem">Olá! Seja muito bem-vindo(a) à aula. É uma alegria ter você com a gente nesta jornada. Todas as nossas aulas acontecerão pelo Microsoft Teams e, para participar, basta clicar no link no horário da aula. Até logo!</textarea>
+
+    <div class="row">
+      <div>
+        <label for="inicio">Horário — início</label>
+        <input id="inicio" type="time" value="19:00" />
+      </div>
+      <div>
+        <label for="fim">Horário — fim</label>
+        <input id="fim" type="time" value="22:00" />
+      </div>
+      <div>
+        <label for="offset">Fuso (UTC)</label>
+        <select id="offset">
+          <option value="-03:00" selected>-03:00 (Brasília)</option>
+          <option value="-02:00">-02:00</option>
+          <option value="-04:00">-04:00</option>
+          <option value="-05:00">-05:00</option>
+          <option value="+00:00">+00:00 (UTC)</option>
+        </select>
+      </div>
+    </div>
+
+    <label for="novaData">Datas</label>
+    <div class="adddate">
+      <input id="novaData" type="date" />
+      <button class="btn btn-add" id="addDateBtn" type="button">+ Adicionar</button>
+    </div>
+    <ul id="dateList"></ul>
+    <p class="hint">Adicione quantas datas quiser — todas entram no mesmo calendário, no mesmo horário.</p>
+
+    <button class="btn btn-gen" id="gerarBtn" type="button">⚙️ Gerar agenda</button>
+
+    <!-- ===== RESULTADO ===== -->
+    <div id="result">
+      <h2 class="section-title">1️⃣ Baixe o arquivo</h2>
+      <p class="hint">Este é o calendário com todas as datas que você escolheu.</p>
+      <button class="btn dlbtn" id="downloadIcs" type="button">⬇️ Baixar aulas.ics</button>
+
+      <h2 class="section-title">2️⃣ Publique no GitHub (passo a passo)</h2>
+      <p class="hint">Isso deixa o <code>.ics</code> num endereço público que o Google e o Teams conseguem ler.</p>
+
+      <label for="ghUser">Seu usuário do GitHub</label>
+      <input id="ghUser" type="text" placeholder="ex.: guilhermeonrails" value="guilhermeonrails" />
+      <label for="ghRepo">Nome do repositório que você vai criar</label>
+      <input id="ghRepo" type="text" value="aulas-cal" />
+
+      <ol class="steps" id="stepList">
+        <!-- preenchido via JS para refletir usuário/repo -->
+      </ol>
+
+      <div class="warn">⚠️ Importante: depois de ativar o Pages, espere ~1 minuto e confira se
+        <a id="checkUrl" href="#" target="_blank" rel="noopener">o link do arquivo</a> abre/baixa.
+        Só então os links abaixo vão funcionar.</div>
+
+      <h2 class="section-title">3️⃣ Copie os links</h2>
+
+      <div class="outblock">
+        <h3>🟦 Link da Agenda no Google</h3>
+        <div class="linkbox">
+          <span class="url" id="googleUrl"></span>
+          <button class="copybtn g" data-target="googleUrl">Copiar</button>
+        </div>
+        <a class="openlink" id="googleOpen" target="_blank" rel="noopener">Abrir no Google Agenda ↗</a>
+      </div>
+
+      <div class="outblock">
+        <h3>🟪 Link da Agenda no Teams</h3>
+        <div class="linkbox">
+          <span class="url" id="teamsUrl"></span>
+          <button class="copybtn t" data-target="teamsUrl">Copiar</button>
+        </div>
+        <a class="openlink" id="teamsOpen" target="_blank" rel="noopener">Abrir no Teams/Outlook ↗</a>
+      </div>
+    </div>
+  </div>
+
+<script>
+  "use strict";
+  const $ = id => document.getElementById(id);
+
+  // ================= DATAS =================
+  const datas = [];
+  function renderDatas() {
+    const el = $("dateList"); el.innerHTML = ""; datas.sort();
+    datas.forEach((d, i) => {
+      const li = document.createElement("li");
+      const label = document.createElement("span");
+      label.textContent = new Date(d + "T12:00:00").toLocaleDateString("pt-BR",
+        { weekday: "short", day: "2-digit", month: "long", year: "numeric" });
+      const rm = document.createElement("button");
+      rm.className = "rm"; rm.textContent = "✕"; rm.title = "Remover";
+      rm.onclick = () => { datas.splice(i, 1); renderDatas(); };
+      li.appendChild(label); li.appendChild(rm); el.appendChild(li);
+    });
+  }
+  $("addDateBtn").onclick = () => {
+    const v = $("novaData").value;
+    if (v && !datas.includes(v)) datas.push(v);
+    $("novaData").value = ""; renderDatas();
+  };
+
+  // ================= ICS =================
+  function icsEscape(s) {
+    return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  }
+  function toUtcStamp(dateStr, timeStr, offset) {
+    const dt = new Date(`${dateStr}T${timeStr}:00${offset}`);
+    const p = n => String(n).padStart(2, "0");
+    return `${dt.getUTCFullYear()}${p(dt.getUTCMonth()+1)}${p(dt.getUTCDate())}T${p(dt.getUTCHours())}${p(dt.getUTCMinutes())}00Z`;
+  }
+  function nowStamp() {
+    const p = n => String(n).padStart(2, "0"); const d = new Date();
+    return `${d.getUTCFullYear()}${p(d.getUTCMonth()+1)}${p(d.getUTCDate())}T${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`;
+  }
+  function buildIcs() {
+    const titulo = $("titulo").value.trim() || "Evento";
+    const teams  = $("teamsLink").value.trim();
+    const msg    = $("mensagem").value.trim();
+    const inicio = $("inicio").value || "19:00";
+    const fim    = $("fim").value || "22:00";
+    const offset = $("offset").value;
+    const textoLink = "Clique neste link e entre na aula";
+    const descTexto = teams ? `${msg}\n\n${textoLink}: ${teams}` : msg;
+    const descHtml  = teams ? `${msg}<br><br><b><a href="${teams}">${textoLink}</a></b>` : msg;
+    const stamp = nowStamp();
+    const head = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Gerador Agenda//PT-BR//","CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:" + icsEscape(titulo)];
+    const events = datas.map((d, i) => [
+      "BEGIN:VEVENT",
+      `UID:agenda-${d.replace(/-/g,"")}-${i}@gerador`,
+      "DTSTAMP:" + stamp,
+      "DTSTART:" + toUtcStamp(d, inicio, offset),
+      "DTEND:"   + toUtcStamp(d, fim, offset),
+      "SUMMARY:" + icsEscape(titulo),
+      "DESCRIPTION:" + icsEscape(descTexto),
+      "X-ALT-DESC;FMTTYPE=text/html:" + icsEscape(descHtml),
+      teams ? "LOCATION:" + icsEscape("Microsoft Teams — " + teams) : null,
+      "END:VEVENT"
+    ].filter(Boolean));
+    return head.concat(...events, ["END:VCALENDAR", ""]).join("\r\n");
+  }
+
+  // ================= GERAR =================
+  let icsContent = "";
+  $("gerarBtn").onclick = () => {
+    if (datas.length === 0) { alert("Adicione pelo menos uma data."); return; }
+    icsContent = buildIcs();
+    $("result").classList.add("show");
+    renderSteps();
+    montarLinks();
+    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  // Recalcula passos e links quando muda usuário/repo
+  $("ghUser") && null; // placeholder
+  function bindRepoInputs() {
+    ["ghUser", "ghRepo"].forEach(id => $(id).addEventListener("input", () => { renderSteps(); montarLinks(); }));
+  }
+
+  function pagesUrl() {
+    const user = ($("ghUser").value.trim() || "SEU-USUARIO");
+    const repo = ($("ghRepo").value.trim() || "aulas-cal");
+    return `https://${user}.github.io/${repo}/aulas.ics`;
+  }
+
+  function renderSteps() {
+    const user = $("ghUser").value.trim() || "SEU-USUARIO";
+    const repo = $("ghRepo").value.trim() || "aulas-cal";
+    const url  = pagesUrl();
+    const steps = [
+      `Entre em <a href="https://github.com/login" target="_blank" rel="noopener">github.com</a> e faça login (se não tem conta, crie — é grátis).`,
+      `Clique no <b>+</b> no canto superior direito → <b>New repository</b>.`,
+      `Em <b>Repository name</b> digite <code>${repo}</code>. Marque <b>Public</b> e a opção <b>Add a README file</b>. Clique em <b>Create repository</b>.`,
+      `Dentro do repositório, clique em <b>Add file</b> → <b>Upload files</b>. Arraste o arquivo <code>aulas.ics</code> que você baixou no passo 1.`,
+      `Clique em <b>Commit changes</b> (botão verde) para salvar o arquivo.`,
+      `Vá em <b>Settings</b> (aba do repositório) → no menu da esquerda, <b>Pages</b>.`,
+      `Em <b>Branch</b>, selecione <code>main</code> e a pasta <code>/ (root)</code>. Clique em <b>Save</b>.`,
+      `Espere ~1 minuto. O arquivo ficará disponível em:<br><code>${url}</code>`,
+      `<b>Pronto!</b> Use os links do Google e do Teams na seção 3 abaixo.`
+    ];
+    const extra = `<br><span class="hint">Para mudar as datas depois: gere um novo <code>aulas.ics</code> aqui, e no GitHub use <b>Add file → Upload files</b> para substituir o arquivo (mesmo nome). Os links continuam os mesmos.</span>`;
+    $("stepList").innerHTML = steps.map((s, i) => `<li>${s}${i === steps.length - 1 ? extra : ""}</li>`).join("");
+    $("checkUrl").href = url;
+  }
+
+  function montarLinks() {
+    const titulo = $("titulo").value.trim() || "Evento";
+    const url = pagesUrl();
+    const gLink = "https://calendar.google.com/calendar/u/0/r?cid=" + encodeURIComponent(url);
+    const tLink = "https://outlook.office.com/calendar/0/addfromweb?url=" + encodeURIComponent(url) + "&name=" + encodeURIComponent(titulo);
+    $("googleUrl").textContent = gLink; $("googleOpen").href = gLink;
+    $("teamsUrl").textContent  = tLink; $("teamsOpen").href  = tLink;
+  }
+
+  bindRepoInputs();
+
+  // ================= DOWNLOAD / COPIAR =================
+  $("downloadIcs").onclick = () => {
+    if (!icsContent) return;
+    const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "aulas.ics";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  async function copy(text, btn) {
+    try { await navigator.clipboard.writeText(text); }
+    catch { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+    if (btn) { const old = btn.textContent; btn.textContent = "✓ Copiado"; btn.classList.add("copied"); setTimeout(() => { btn.textContent = old; btn.classList.remove("copied"); }, 1600); }
+  }
+  document.querySelectorAll(".copybtn").forEach(btn => {
+    btn.onclick = () => { const txt = $(btn.dataset.target).textContent; if (txt.startsWith("https://")) copy(txt, btn); };
+  });
+</script>
+</body>
+</html>
